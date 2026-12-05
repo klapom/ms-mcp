@@ -1,6 +1,7 @@
 import type { Client } from "@microsoft/microsoft-graph-client";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { Config } from "../config.js";
+import { isDriveRestrictedCaller } from "../middleware/drive-path-guard.js";
 import { SearchAllParams } from "../schemas/search-advanced.js";
 import { formatErrorForUser, McpToolError } from "../utils/errors.js";
 import { sanitizeKqlQuery } from "../utils/kql-builder.js";
@@ -95,7 +96,12 @@ export function registerSearchAllTools(
     async (params) => {
       try {
         const parsed = SearchAllParams.parse(params);
-        const entityTypes = parsed.entity_types ?? [...ALL_ENTITY_TYPES];
+        // A persona with a OneDrive path scope (driveAllow/driveDeny) cannot be served
+        // from the cross-entity file index (no per-path filtering): by default the
+        // file type is left out; asking for it explicitly is refused by the guard.
+        const entityTypes =
+          parsed.entity_types ??
+          ALL_ENTITY_TYPES.filter((t) => !(t === "driveItem" && isDriveRestrictedCaller()));
         const queryString = sanitizeKqlQuery(parsed.query);
 
         const requests = entityTypes.map((entityType) => ({

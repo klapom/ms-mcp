@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added - Per-persona OneDrive path lock (H19a-F1b)
+- `config/persona-scopes.json`: two optional fields per persona. `driveAllow` (string[]): every OneDrive access outside these drive-relative path prefixes is refused (an empty list allows nothing). `driveDeny` (string[]): prefixes that are always refused. Absent = behaviour unchanged. Malformed prefixes (`..`, empty, backslash) abort the scope load at boot.
+- Matching: leading/trailing `/` ignored, prefix only on a segment boundary (`99_Forth` covers `99_Forth/x`, not `99_Forth2/x`), Unicode NFC, case-insensitive, trailing dots/spaces ignored. `.`/`..`, backslash, `:`, control characters and percent-encoded variants (`%2e%2e`, double-encoded) are refused before matching; every decode layer must satisfy the policy.
+- Enforced in a new outermost Graph middleware (`src/middleware/drive-path-guard.ts`), so every tool and `$batch` is covered, incl. access by `file_id`/`folder_id` (resolved to a path through Graph), upload sessions, Excel, delta, mail-attachment-to-drive. Move/copy/rename/create-folder check the destination as well; subtree actions (copy, move, delete, share, delta) are refused when a deny prefix lies inside. Collection responses (children, search, recent) are filtered.
+- Fail-closed for a restricted persona: shares, other drives, site libraries, special folders, `insights`, unknown item actions, unresolvable ids (remote/shared items), `/search/query` for file entity types. `search_all` leaves the file type out; `search_files` for a `driveAllow` persona searches each allowed folder (no paging across folders). Details: `docs/PERSONA_DRIVE_PATHS.md`.
+- Refusals are logged as persona + method only, never a path or file name.
+
 ### Added - Excel workbook tools (in place via the workbook API)
 - `list_excel_tables`, `read_excel_range` (drive:read): worksheets/tables of an .xlsx; read a named table (columns + rows) or a worksheet range (default used range, max 500 rows, `as_text` for displayed text).
 - `create_excel_table`, `add_excel_table_rows`, `update_excel_table_row`, `write_excel_range` (drive:write, `confirm` + `idempotency_key`): each runs in one persisted workbook session that is always closed. Unlike re-saving the file with a library, the cached values of all other formulas stay intact (measured on a copy of a real time sheet: 922/922).
