@@ -145,6 +145,7 @@ describe("persona-scopes loader + getPersonaScope", () => {
       drive: "write",
       sites: [],
       driveAllow: HAUS,
+      driveOwner: KLAUS,
     });
     // Jede Persona mit Drive-Zugriff ist entweder auf die Hausordner beschränkt oder davon ausgesperrt.
     for (const [key, scope] of Object.entries(map)) {
