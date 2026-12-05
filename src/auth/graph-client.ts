@@ -4,6 +4,7 @@ import { Client, HTTPMessageHandler } from "@microsoft/microsoft-graph-client";
 import { LRUCache } from "lru-cache";
 import { CachingMiddleware } from "../middleware/caching-middleware.js";
 import { CircuitBreakerMiddleware } from "../middleware/circuit-breaker.js";
+import { DrivePathGuardMiddleware } from "../middleware/drive-path-guard.js";
 import { ErrorMappingMiddleware } from "../middleware/error-mapping.js";
 import { LoggingMiddleware } from "../middleware/logging.js";
 import { RequestCoalescingMiddleware } from "../middleware/request-coalescing.js";
@@ -71,8 +72,11 @@ class AuthMiddleware implements Middleware {
 /**
  * Builds the middleware chain used by the Graph client.
  *
- * Order: Logging -> RequestCoalescing -> Caching (optional) -> CircuitBreaker -> Retry -> ErrorMapping -> Utf8ContentType -> Auth -> HTTPMessageHandler
+ * Order: DrivePathGuard -> Logging -> RequestCoalescing -> Caching (optional) -> CircuitBreaker -> Retry -> ErrorMapping -> Utf8ContentType -> Auth -> HTTPMessageHandler
  *
+ * - DrivePathGuardMiddleware (H19a-F1b) enforces per-persona OneDrive path scopes. It is
+ *   outermost on purpose: it must run before coalescing/caching so a response cached
+ *   for one persona is never served to another, and it sees every request incl. $batch.
  * - LoggingMiddleware records structured request/response metadata.
  * - RequestCoalescingMiddleware deduplicates identical concurrent GET requests.
  * - CachingMiddleware (if cache provided) caches GET responses and invalidates on writes.
@@ -87,7 +91,11 @@ class AuthMiddleware implements Middleware {
  * @param deps - Authentication dependencies
  * @param cache - Optional cache manager for response caching
  */
-function buildMiddlewareChain(deps: GraphClientDeps, cache?: CacheManager): Middleware {
+function buildMiddlewareChain(
+  deps: GraphClientDeps,
+  cache?: CacheManager,
+): { head: Middleware; drivePathGuard: DrivePathGuardMiddleware } {
+  const drivePathGuard = new DrivePathGuardMiddleware();
   const loggingMiddleware = new LoggingMiddleware();
   const coalescingMiddleware = new RequestCoalescingMiddleware();
   const circuitBreakerMiddleware = new CircuitBreakerMiddleware();
@@ -98,6 +106,7 @@ function buildMiddlewareChain(deps: GraphClientDeps, cache?: CacheManager): Midd
   const httpMessageHandler = new HTTPMessageHandler();
 
   // Build chain: Logging -> Coalescing -> Caching? -> CircuitBreaker -> Retry -> ErrorMapping -> Utf8ContentType -> Auth -> HTTP
+  drivePathGuard.setNext(loggingMiddleware);
   loggingMiddleware.setNext(coalescingMiddleware);
 
   if (cache) {
@@ -114,21 +123,23 @@ function buildMiddlewareChain(deps: GraphClientDeps, cache?: CacheManager): Midd
   utf8ContentTypeMiddleware.setNext(authMiddleware);
   authMiddleware.setNext(httpMessageHandler);
 
-  return loggingMiddleware;
+  return { head: drivePathGuard, drivePathGuard };
 }
 
 /**
  * Creates a Microsoft Graph API client with a full middleware chain.
  *
- * Middleware order: Logging -> Coalescing -> Caching (optional) -> CircuitBreaker -> Retry -> ErrorMapping -> Utf8ContentType -> Auth -> HTTP
+ * Middleware order: DrivePathGuard -> Logging -> Coalescing -> Caching (optional) -> CircuitBreaker -> Retry -> ErrorMapping -> Utf8ContentType -> Auth -> HTTP
  *
  * @param deps - Authentication dependencies
  * @param cache - Optional cache manager for response caching
  */
 export function createGraphClient(deps: GraphClientDeps, cache?: CacheManager): Client {
   logger.debug("Creating Graph client with middleware chain");
-  const middleware = buildMiddlewareChain(deps, cache);
-  return Client.initWithMiddleware({ middleware, defaultVersion: "v1.0" });
+  const { head, drivePathGuard } = buildMiddlewareChain(deps, cache);
+  const client = Client.initWithMiddleware({ middleware: head, defaultVersion: "v1.0" });
+  drivePathGuard.attachClient(client);
+  return client;
 }
 
 /**

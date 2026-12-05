@@ -1,11 +1,11 @@
 {
-  "helga": { "mailboxes": ["klaus.pommer@pommerconsulting.de"], "sendAs": true, "drive": "write", "sites": [] },
-  "bjoern": { "mailboxes": ["klaus.pommer@pommerconsulting.de"], "sendAs": true, "drive": "write", "sites": [] },
-  "lead-hunter": { "mailboxes": ["klaus.pommer@pommerconsulting.de"], "sendAs": true, "drive": "write", "sites": [] },
-  "meeting-summarizer": { "mailboxes": ["klaus.pommer@pommerconsulting.de"], "sendAs": true, "drive": "write", "sites": [] },
-  "ot-expert": { "mailboxes": ["klaus.pommer@pommerconsulting.de"], "sendAs": true, "drive": "write", "sites": [] },
-  "ferdinand": { "mailboxes": ["klaus.pommer@pommerconsulting.de", "ulla.vogel@pommerconsulting.de"], "sendAs": false, "drive": "write", "sites": [] },
-  "conny": { "mailboxes": ["klaus.pommer@pommerconsulting.de"], "sendAs": false, "drive": "read", "sites": [] },
+  "helga": { "mailboxes": ["klaus.pommer@pommerconsulting.de"], "sendAs": true, "drive": "write", "sites": [], "driveDeny": ["99_Forth", "99_Herrieden", "99_Wolfratshausen", "99_Immobilien_alle"] },
+  "bjoern": { "mailboxes": ["klaus.pommer@pommerconsulting.de"], "sendAs": true, "drive": "write", "sites": [], "driveDeny": ["99_Forth", "99_Herrieden", "99_Wolfratshausen", "99_Immobilien_alle"] },
+  "lead-hunter": { "mailboxes": ["klaus.pommer@pommerconsulting.de"], "sendAs": true, "drive": "write", "sites": [], "driveDeny": ["99_Forth", "99_Herrieden", "99_Wolfratshausen", "99_Immobilien_alle"] },
+  "meeting-summarizer": { "mailboxes": ["klaus.pommer@pommerconsulting.de"], "sendAs": true, "drive": "write", "sites": [], "driveDeny": ["99_Forth", "99_Herrieden", "99_Wolfratshausen", "99_Immobilien_alle"] },
+  "ot-expert": { "mailboxes": ["klaus.pommer@pommerconsulting.de"], "sendAs": true, "drive": "write", "sites": [], "driveDeny": ["99_Forth", "99_Herrieden", "99_Wolfratshausen", "99_Immobilien_alle"] },
+  "ferdinand": { "mailboxes": ["klaus.pommer@pommerconsulting.de", "ulla.vogel@pommerconsulting.de"], "sendAs": false, "drive": "write", "sites": [], "driveDeny": ["99_Forth", "99_Herrieden", "99_Wolfratshausen", "99_Immobilien_alle"] },
+  "conny": { "mailboxes": ["klaus.pommer@pommerconsulting.de"], "sendAs": false, "drive": "read", "sites": [], "driveDeny": ["99_Forth", "99_Herrieden", "99_Wolfratshausen", "99_Immobilien_alle"] },
   "brand-guard": { "mailboxes": [], "sendAs": false, "drive": "none", "sites": [] },
   "cora": { "mailboxes": [], "sendAs": false, "drive": "none", "sites": [] },
   "doku-generator": { "mailboxes": [], "sendAs": false, "drive": "none", "sites": [] },
@@ -15,5 +15,6 @@
   "prisca": { "mailboxes": [], "sendAs": false, "drive": "none", "sites": [] },
   "skill-smith": { "mailboxes": [], "sendAs": false, "drive": "none", "sites": [] },
   "ulli": { "mailboxes": [], "sendAs": false, "drive": "none", "sites": [] },
-  "valerie": { "mailboxes": [], "sendAs": false, "drive": "none", "sites": [] }
+  "valerie": { "mailboxes": [], "sendAs": false, "drive": "none", "sites": [] },
+  "immoexpert": { "mailboxes": ["immo@pommerconsulting.de"], "sendAs": false, "drive": "write", "sites": [], "driveAllow": ["99_Forth", "99_Herrieden", "99_Wolfratshausen", "99_Immobilien_alle"] }
 }

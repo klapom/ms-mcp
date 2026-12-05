@@ -14,6 +14,7 @@
 
 import { readFileSync } from "node:fs";
 import { z } from "zod";
+import { parsePrefix } from "./drive-path-policy.js";
 
 export interface PersonaScope {
   /** Mailboxes this persona may act as. `mailboxes[0]` is the default when none is named. */
@@ -24,6 +25,14 @@ export interface PersonaScope {
   drive: "none" | "read" | "write";
   /** SharePoint site (or drive) IDs this persona may address directly. */
   sites: string[];
+  /**
+   * H19a-F1b. When set, EVERY OneDrive access outside these drive-relative path
+   * prefixes is refused (an empty list allows nothing). Prefixes match on segment
+   * boundaries, case-insensitively. Unset = no allow-list (today's behaviour).
+   */
+  driveAllow?: string[];
+  /** H19a-F1b. Drive-relative path prefixes that are always refused. */
+  driveDeny?: string[];
 }
 
 const PersonaScopeSchema = z.object({
@@ -31,6 +40,8 @@ const PersonaScopeSchema = z.object({
   sendAs: z.boolean(),
   drive: z.enum(["none", "read", "write"]),
   sites: z.array(z.string()),
+  driveAllow: z.array(z.string()).optional(),
+  driveDeny: z.array(z.string()).optional(),
 });
 
 const PersonaScopesFileSchema = z.record(z.string(), PersonaScopeSchema);
@@ -73,8 +84,29 @@ export function loadPersonaScopesFromFile(path: string): PersonaScopesMap {
     );
   }
 
+  assertDrivePrefixesValid(result.data, path);
   loadedScopes = result.data;
   return result.data;
+}
+
+/** Boot-time fail-closed: a malformed prefix (`..`, empty, `\\` …) aborts the load. */
+function assertDrivePrefixesValid(scopes: PersonaScopesMap, path: string): void {
+  for (const [persona, scope] of Object.entries(scopes)) {
+    for (const [field, prefixes] of [
+      ["driveAllow", scope.driveAllow],
+      ["driveDeny", scope.driveDeny],
+    ] as const) {
+      for (const prefix of prefixes ?? []) {
+        try {
+          parsePrefix(prefix);
+        } catch {
+          throw new Error(
+            `persona-scopes file at '${path}': persona '${persona}' has an invalid ${field} prefix ${JSON.stringify(prefix)}`,
+          );
+        }
+      }
+    }
+  }
 }
 
 /** Test/DI hook: install a scope table without touching the filesystem. */

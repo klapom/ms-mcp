@@ -1,6 +1,7 @@
 import type { Client } from "@microsoft/microsoft-graph-client";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { Config } from "../config.js";
+import { getDriveAllowRoots } from "../middleware/drive-path-guard.js";
 import type { SearchFilesParamsType } from "../schemas/files.js";
 import { SearchFilesParams } from "../schemas/files.js";
 import { resolveDrivePath } from "../utils/drive-path.js";
@@ -11,6 +12,7 @@ import {
   assertValidPageToken,
   fetchPage,
   formatTokenPageHint,
+  type PaginatedResponse,
   withPageTokenHint,
 } from "../utils/pagination.js";
 import { buildSelectParam, DEFAULT_SELECT } from "../utils/response-shaper.js";
@@ -44,14 +46,35 @@ export function registerDriveSearchTools(
         const parsed = SearchFilesParams.parse(params) as SearchFilesParamsType;
         assertValidPageToken(parsed.page_token, parsed.skip);
         const drivePath = resolveDrivePath(parsed.user_id, parsed.site_id, parsed.drive_id);
-        const url = `${drivePath}/root/search(q='${parsed.query}')`;
+        const top = parsed.top ?? config.limits.maxItems;
+        const allowRoots = getDriveAllowRoots();
 
-        const page = await fetchPage<Record<string, unknown>>(graphClient, url, {
-          top: parsed.top ?? config.limits.maxItems,
-          skip: parsed.skip !== undefined && parsed.skip > 0 ? parsed.skip : undefined,
-          skipToken: parsed.page_token,
-          select: buildSelectParam(DEFAULT_SELECT.file),
-        });
+        let page: PaginatedResponse<Record<string, unknown>>;
+        if (allowRoots === null) {
+          const url = `${drivePath}/root/search(q='${parsed.query}')`;
+          page = await fetchPage<Record<string, unknown>>(graphClient, url, {
+            top,
+            skip: parsed.skip !== undefined && parsed.skip > 0 ? parsed.skip : undefined,
+            skipToken: parsed.page_token,
+            select: buildSelectParam(DEFAULT_SELECT.file),
+          });
+        } else {
+          // Persona with a driveAllow scope: search inside each allowed folder
+          // (a whole-drive search would be cut to almost nothing by the filter).
+          // One page per call; no paging across several folders.
+          const items: Record<string, unknown>[] = [];
+          for (const root of allowRoots) {
+            if (items.length >= top) break;
+            const rootPath = root.split("/").map(encodeURIComponent).join("/");
+            const url = `${drivePath}/root:/${rootPath}:/search(q='${parsed.query}')`;
+            const part = await fetchPage<Record<string, unknown>>(graphClient, url, {
+              top: top - items.length,
+              select: buildSelectParam(DEFAULT_SELECT.file),
+            });
+            items.push(...part.items);
+          }
+          page = { items, hasMore: false };
+        }
 
         const items = page.items;
         if (items.length === 0) {

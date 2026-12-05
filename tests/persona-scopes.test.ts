@@ -114,15 +114,44 @@ beforeEach(() => {
 describe("persona-scopes loader + getPersonaScope", () => {
   it("the shipped config file loads and matches the decided matrix", () => {
     const map = loadPersonaScopesFromFile(SCOPES_FILE);
-    expect(map.helga).toEqual({ mailboxes: [KLAUS], sendAs: true, drive: "write", sites: [] });
+    // H19a-F1b: Hausordner sind für jede Firmen-Persona mit Drive-Zugriff gesperrt,
+    // immoexpert darf nur dorthin.
+    const HAUS = ["99_Forth", "99_Herrieden", "99_Wolfratshausen", "99_Immobilien_alle"];
+    expect(map.helga).toEqual({
+      mailboxes: [KLAUS],
+      sendAs: true,
+      drive: "write",
+      sites: [],
+      driveDeny: HAUS,
+    });
     expect(map.ferdinand).toEqual({
       mailboxes: [KLAUS, ULLA],
       sendAs: false,
       drive: "write",
       sites: [],
+      driveDeny: HAUS,
     });
-    expect(map.conny).toEqual({ mailboxes: [KLAUS], sendAs: false, drive: "read", sites: [] });
+    expect(map.conny).toEqual({
+      mailboxes: [KLAUS],
+      sendAs: false,
+      drive: "read",
+      sites: [],
+      driveDeny: HAUS,
+    });
     expect(map.cora).toEqual({ mailboxes: [], sendAs: false, drive: "none", sites: [] });
+    expect(map.immoexpert).toEqual({
+      mailboxes: ["immo@pommerconsulting.de"],
+      sendAs: false,
+      drive: "write",
+      sites: [],
+      driveAllow: HAUS,
+    });
+    // Jede Persona mit Drive-Zugriff ist entweder auf die Hausordner beschränkt oder davon ausgesperrt.
+    for (const [key, scope] of Object.entries(map)) {
+      if (scope.drive === "none") continue;
+      const locked = key === "immoexpert" ? scope.driveAllow : scope.driveDeny;
+      expect(locked, key).toEqual(HAUS);
+    }
   });
 
   it("unknown persona, null key, and unloaded table all resolve to null (fail-closed)", () => {
