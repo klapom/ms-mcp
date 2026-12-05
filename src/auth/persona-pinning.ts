@@ -82,6 +82,35 @@ export function pinUserId(
 }
 
 /**
+ * Like {@link pinUserId}, but for the DRIVE owner: when the persona's scope sets
+ * `driveOwner`, the drive tools address that user's OneDrive no matter what
+ * `mailboxes` holds (the mailbox pin stays a mail-only concern).
+ *
+ * - `driveOwner` unset → exactly {@link pinUserId} (unchanged behaviour).
+ * - `driveOwner` set → `userId` absent/`me`/the owner is fine; any OTHER value must
+ *   still be one of the persona's mailboxes (else 403, so a foreign user is never
+ *   addressable), and the result is the owner either way.
+ * - No identity / operator → `userId` unchanged.
+ */
+export function pinDriveUserId(
+  userId: string | undefined,
+  identity: CallerIdentity | undefined,
+): string | undefined {
+  if (identity === undefined) return userId;
+  if (identity.personaKey === OPERATOR_PERSONA_KEY) return userId;
+
+  const scope = getPersonaScope(identity.personaKey);
+  if (scope === null) throw notAuthorized(identity.personaKey);
+  if (scope.driveOwner === undefined) return pinUserId(userId, identity);
+
+  const requested = normalizeMailboxRef(userId);
+  if (requested !== undefined && requested.toLowerCase() !== scope.driveOwner.toLowerCase()) {
+    pinUserId(userId, identity); // throws 403 unless it is one of the persona's mailboxes
+  }
+  return scope.driveOwner;
+}
+
+/**
  * Enforces the SharePoint-site escape hatch: a `site_id`/`drive_id` addresses a
  * drive directly, bypassing any mailbox (`user_id`) identity check. A persona
  * may only address sites explicitly listed in its scope. No-op when no

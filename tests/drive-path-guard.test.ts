@@ -87,6 +87,8 @@ const TREE: FakeItem[] = [
 
 interface Call {
   method: string;
+  /** as sent, before the fake maps /users/<x>/drive to /me/drive */
+  raw?: string;
   path: string; // decoded
   body?: unknown;
 }
@@ -142,13 +144,13 @@ function descendants(folder: FakeItem | null): FakeItem[] {
 
 function graphHandler(request: Request): Response {
   const url = new URL(request.url);
-  // Persona calls address `/users/<mailbox>/drive` (user_id is pinned); same fake drive.
+  // Persona calls address `/users/<owner>/drive` (user_id is pinned); same fake drive.
   const path = decodeURIComponent(url.pathname.replace(/^\/v1\.0/u, "")).replace(
     /^\/users\/[^/]+\/drive/u,
     "/me/drive",
   );
   const method = request.method;
-  calls.push({ method, path });
+  calls.push({ method, path, raw: url.pathname });
   const json = (b: unknown, status = 200) => HttpResponse.json(b as never, { status });
 
   let m: RegExpExecArray | null;
@@ -322,6 +324,8 @@ beforeEach(() => {
   setLoadedPersonaScopes({
     immoexpert: scope({ driveAllow: HAEUSER }, [IMMO]),
     ferdinand: scope({ driveDeny: HAEUSER }, [KLAUS, RECHNUNG]),
+    // reaches Klaus' drive without holding Klaus' mailbox
+    immoeigner: scope({ driveAllow: HAEUSER, driveOwner: KLAUS }, [IMMO]),
     plain: scope({}),
     leer: scope({ driveAllow: [] }),
   });
@@ -709,6 +713,75 @@ describe("Normalisierung über den ganzen Weg (Großschreibung, NFC/NFD, Kodieru
       expect(r.result.isError, path).toBe(true);
     }
     expect(effective()).toHaveLength(0);
+  });
+});
+
+describe("driveOwner: Klaus' Drive erreichen, ohne sein Postfach", () => {
+  const owner = encodeURIComponent(KLAUS);
+  const ownerRaws = () => calls.map((c) => c.raw ?? "").filter((r) => r.includes("/drive"));
+
+  it("alle Drive-Werkzeuge adressieren /users/<driveOwner>/drive, nie das mailboxes[0]-Drive", async () => {
+    await call("immoeigner", "list_files", { path: "/99_Forth/Belege/2027" });
+    await call("immoeigner", "download_file", { file_id: "I1" });
+    await call("immoeigner", "get_recent_files", {});
+    await call("immoeigner", "track_file_changes", { folder_id: "F1" });
+    await call("immoeigner", "share_file", {
+      file_id: "I1",
+      link_type: "view",
+      scope: "organization",
+      confirm: true,
+    });
+    const raws = ownerRaws();
+    expect(raws.length).toBeGreaterThanOrEqual(6);
+    for (const r of raws) {
+      expect(
+        r.startsWith(`/v1.0/users/${owner}/drive`) || r.startsWith(`/v1.0/users/${KLAUS}/drive`),
+        r,
+      ).toBe(true);
+      expect(r).not.toContain("immo");
+    }
+  });
+
+  it("Pfad-Sperre gilt im Owner-Drive weiter", async () => {
+    expectDenied(await call("immoeigner", "list_files", { path: `/${FIRMA}/2027_01` }));
+    expectDenied(await call("immoeigner", "download_file", { file_id: "C5" }));
+  });
+
+  it("user_id: Owner oder 'me' ok, fremdes Postfach 403, Klaus' Postfach bleibt für Mail gesperrt", async () => {
+    expect(
+      (await call("immoeigner", "list_files", { user_id: KLAUS, path: "/99_Forth" })).result
+        .isError,
+    ).toBeFalsy();
+    expect(
+      (await call("immoeigner", "list_files", { user_id: "me", path: "/99_Forth" })).result.isError,
+    ).toBeFalsy();
+    expect(
+      (await call("immoeigner", "list_files", { user_id: IMMO, path: "/99_Forth" })).result.isError,
+    ).toBeFalsy();
+    calls = [];
+    const foreign = await call("immoeigner", "list_files", {
+      user_id: RECHNUNG,
+      path: "/99_Forth",
+    });
+    expect(foreign.result.isError).toBe(true);
+    expect(effective()).toHaveLength(0); // refused before any Graph call
+    // Mail-Pin unverändert: driveOwner schaltet das Klaus-Postfach NICHT frei
+    expect(() => pinUserId(KLAUS, { personaKey: "immoeigner", sub: "x" })).toThrow(
+      /may not act as mailbox/u,
+    );
+    expect(pinUserId(undefined, { personaKey: "immoeigner", sub: "x" })).toBe(IMMO);
+  });
+
+  it("Gegenprobe ohne driveOwner: immoexpert adressiert mailboxes[0] wie bisher", async () => {
+    await call("immoexpert", "list_files", { path: "/99_Forth" });
+    expect(ownerRaws().every((r) => r.includes(encodeURIComponent(IMMO)) || r.includes(IMMO))).toBe(
+      true,
+    );
+  });
+
+  it("Operator unverändert (user_id wird durchgereicht)", async () => {
+    await call(OPERATOR_PERSONA_KEY, "list_files", { user_id: RECHNUNG });
+    expect(ownerRaws().some((r) => r.includes(encodeURIComponent(RECHNUNG)))).toBe(true);
   });
 });
 

@@ -33,6 +33,12 @@ export interface PersonaScope {
   driveAllow?: string[];
   /** H19a-F1b. Drive-relative path prefixes that are always refused. */
   driveDeny?: string[];
+  /**
+   * H19a-F1b. Whose OneDrive the drive tools address (`/users/<driveOwner>/drive`).
+   * Unset = `mailboxes[0]` as before. Lets a persona reach a drive without being
+   * granted that user's mailbox (`mailboxes` keeps pinning mail access only).
+   */
+  driveOwner?: string;
 }
 
 const PersonaScopeSchema = z.object({
@@ -42,6 +48,7 @@ const PersonaScopeSchema = z.object({
   sites: z.array(z.string()),
   driveAllow: z.array(z.string()).optional(),
   driveDeny: z.array(z.string()).optional(),
+  driveOwner: z.string().min(1).optional(),
 });
 
 const PersonaScopesFileSchema = z.record(z.string(), PersonaScopeSchema);
