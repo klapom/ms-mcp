@@ -1,8 +1,8 @@
 import type { Client } from "@microsoft/microsoft-graph-client";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { Config } from "../config.js";
-import { resolveUserPath } from "../schemas/common.js";
 import { TrackFileChangesParams } from "../schemas/files-delta.js";
+import { resolveDriveUserPath } from "../utils/drive-path.js";
 import { formatErrorForUser, McpToolError } from "../utils/errors.js";
 import { formatFileSize } from "../utils/file-size.js";
 import { encodeGraphId } from "../utils/graph-id.js";
@@ -114,7 +114,7 @@ export function registerFilesDeltaTools(
     async (params) => {
       try {
         const parsed = TrackFileChangesParams.parse(params);
-        const userPath = resolveUserPath(parsed.user_id);
+        const userPath = resolveDriveUserPath(parsed.user_id);
         const url = buildDeltaUrl(userPath, parsed.folder_id, parsed.delta_token);
 
         const response: unknown = await graphClient.api(url).get();

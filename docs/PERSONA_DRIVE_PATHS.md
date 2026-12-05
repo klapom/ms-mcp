@@ -13,6 +13,8 @@ path lock.
 | `driveAllow: string[]` | If set, every drive access outside these drive-relative prefixes is refused. `[]` = nothing allowed. |
 | `driveDeny: string[]` | These prefixes are always refused. |
 
+| `driveOwner: string` | Whose OneDrive the drive tools address (`/users/<driveOwner>/drive`). Unset = `mailboxes[0]` as before. |
+
 Absent fields = behaviour exactly as before. Both together = intersection. A malformed prefix
 (empty, `/`, `..`, backslash, `:`) aborts the load at boot.
 
@@ -72,12 +74,20 @@ Subtree rule: `canAccessSubtree` is false when a deny prefix lies inside the fol
 `ferdinand` cannot copy, move, delete, share or delta the drive root (which contains the house
 folders). Listing the root is allowed; the house folders are filtered out of the answer.
 
-## Mailbox pinning (A8)
+## Mailbox pinning (A8) and the drive owner
 
-`mailboxes[]` already pins `user_id` for every tool (`pinUserId`). Tests cover both directions: a
-persona cannot address another persona's mailbox, and `me`/absent falls back to its own first
-mailbox. Note for the live configuration: drive tools address `/users/<mailbox>/drive`, so the
-first entry of `mailboxes` is also the drive owner whose path space the lock applies to.
+`mailboxes[]` pins `user_id` for every tool (`pinUserId`). Tests cover both directions: a persona
+cannot address another persona's mailbox, and `me`/absent falls back to its own first mailbox.
+
+Drive tools address `/users/<id>/drive`. Without `driveOwner` that `<id>` is the pinned mailbox, so
+a persona whose mailbox is `immo@` would work in immo@'s OneDrive, not in Klaus'. `driveOwner`
+decouples the two: a persona with `mailboxes: ["immo@..."]` and `driveOwner: "klaus@..."` reaches
+Klaus' drive (still limited by `driveAllow`/`driveDeny`) WITHOUT getting Klaus' mailbox. For drive
+tools `user_id` may be absent, `me` or the owner; any other value must still be one of the persona's
+mailboxes (else 403), and the result is the owner either way. `pinDriveUserId` is used by
+`resolveDrivePath` and by the three tools that build `<user>/drive/...` themselves
+(`get_recent_files`, `track_file_changes`, `share_file`). `attach_reference` uses the owner's
+drive for the file and the persona's own mailbox for the message.
 
 ## Logging
 

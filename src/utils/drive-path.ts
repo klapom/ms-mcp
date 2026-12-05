@@ -1,4 +1,4 @@
-import { assertSiteAccessAllowed, pinUserId } from "../auth/persona-pinning.js";
+import { assertSiteAccessAllowed, pinDriveUserId } from "../auth/persona-pinning.js";
 import { getCallerIdentity } from "../auth/request-identity.js";
 import { ValidationError } from "./errors.js";
 import { encodeGraphId } from "./graph-id.js";
@@ -76,10 +76,19 @@ export function resolveDrivePath(userId?: string, siteId?: string, driveId?: str
   if (siteId && driveId) {
     return `/sites/${encodeGraphId(siteId)}/drives/${encodeGraphId(driveId)}`;
   }
-  const pinned = pinUserId(userId, identity);
+  const pinned = pinDriveUserId(userId, identity);
   const normalizedUserId = normalizeUserId(pinned);
   const userPath = normalizedUserId ? `/users/${encodeGraphId(normalizedUserId)}` : "/me";
   return `${userPath}/drive`;
+}
+
+/**
+ * `/users/<id>` or `/me` for the drive owner (see `pinDriveUserId`) — for the few
+ * tools that build `<userPath>/drive/...` themselves instead of `resolveDrivePath`.
+ */
+export function resolveDriveUserPath(userId?: string): string {
+  const effective = pinDriveUserId(userId, getCallerIdentity());
+  return effective ? `/users/${effective}` : "/me";
 }
 
 /**

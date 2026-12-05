@@ -1,11 +1,11 @@
 import type { Client } from "@microsoft/microsoft-graph-client";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { Config } from "../config.js";
-import { resolveUserPath } from "../schemas/common.js";
 import type { ShareFileParamsType } from "../schemas/drive-write.js";
 import { ShareFileParams } from "../schemas/drive-write.js";
 import type { ToolResult } from "../types/tools.js";
 import { checkConfirmation, formatPreview } from "../utils/confirmation.js";
+import { resolveDriveUserPath } from "../utils/drive-path.js";
 import { formatErrorForUser, McpToolError } from "../utils/errors.js";
 import { encodeGraphId } from "../utils/graph-id.js";
 import { idempotencyCache } from "../utils/idempotency.js";
@@ -39,7 +39,7 @@ async function executeShare(
   parsed: ShareFileParamsType,
   startTime: number,
 ): Promise<ToolResult> {
-  const userPath = resolveUserPath(parsed.user_id);
+  const userPath = resolveDriveUserPath(parsed.user_id);
   const url = `${userPath}/drive/items/${encodeGraphId(parsed.file_id)}/createLink`;
 
   const requestBody = {

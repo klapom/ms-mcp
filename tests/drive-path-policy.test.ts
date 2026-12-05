@@ -170,6 +170,14 @@ describe("persona-scopes: neue Felder laden", () => {
     );
   });
 
+  it("driveOwner wird gelesen; leerer String → Ladefehler", () => {
+    loadPersonaScopesFromFile(write({ x: { ...base, driveOwner: "klaus@x.de" } }));
+    expect(getPersonaScope("x")?.driveOwner).toBe("klaus@x.de");
+    expect(() => loadPersonaScopesFromFile(write({ x: { ...base, driveOwner: "" } }))).toThrow(
+      /invalid shape/u,
+    );
+  });
+
   it("falscher Typ → Ladefehler", () => {
     expect(() =>
       loadPersonaScopesFromFile(write({ x: { ...base, driveAllow: "99_Forth" } })),
