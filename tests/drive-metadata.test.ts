@@ -1,7 +1,11 @@
 import { Client, HTTPMessageHandler } from "@microsoft/microsoft-graph-client";
-import { beforeEach, describe, expect, it } from "vitest";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Config } from "../src/config.js";
 import { ErrorMappingMiddleware } from "../src/middleware/error-mapping.js";
 import { GetFileMetadataParams } from "../src/schemas/files.js";
+import { registerDriveMetadataTools } from "../src/tools/drive-metadata.js";
+import type { ToolResult } from "../src/types/tools.js";
 
 function createTestGraphClient(): Client {
   return Client.initWithMiddleware({
@@ -74,6 +78,51 @@ describe("get_file_metadata", () => {
     it("should return 404 for nonexistent item", async () => {
       const errorClient = createTestGraphClientWithErrorMapping();
       await expect(errorClient.api("/me/drive/items/nonexistent").get()).rejects.toThrow();
+    });
+  });
+
+  describe("tool output (eTag)", () => {
+    const testConfig: Config = {
+      limits: { maxItems: 100, maxBodyLength: 50000 },
+      auth: { clientId: "test-client", tenantId: "test-tenant" },
+      logging: { level: "silent" },
+      cache: { tokenCachePath: "/tmp/test-cache.json" },
+    };
+
+    async function run(item: Record<string, unknown>) {
+      const get = vi.fn().mockResolvedValue(item);
+      const select = vi.fn().mockReturnValue({ get });
+      const api = vi.fn().mockReturnValue({ select });
+      let handler: ((p: Record<string, unknown>) => Promise<ToolResult>) | undefined;
+      const server = {
+        tool: (_n: string, _d: string, _s: unknown, h: typeof handler) => {
+          handler = h;
+        },
+      } as unknown as McpServer;
+      registerDriveMetadataTools(server, { api } as unknown as Client, testConfig);
+      if (!handler) throw new Error("get_file_metadata not registered");
+      const result = await handler({ file_id: "file-001" });
+      return { result, select };
+    }
+
+    it("prints an 'eTag: <value>' line and requests eTag via $select", async () => {
+      const { result, select } = await run({
+        id: "f1",
+        name: "Chronik.md",
+        eTag: '"{G},12"',
+        size: 10,
+      });
+      const text = (result.content[0] as { text: string }).text;
+
+      expect(text.split("\n")).toContain('eTag: "{G},12"');
+      expect(select.mock.calls[0][0]).toContain("eTag");
+    });
+
+    it("omits the eTag line when Graph returns none (other lines unchanged)", async () => {
+      const { result } = await run({ id: "f1", name: "Chronik.md" });
+      const text = (result.content[0] as { text: string }).text;
+
+      expect(text).toBe("Name: Chronik.md\nType: File\nID: f1");
     });
   });
 });

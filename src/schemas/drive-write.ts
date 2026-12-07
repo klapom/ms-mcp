@@ -22,6 +22,13 @@ export const UploadFileParams = WriteParams.extend({
   ...driveLocationFields,
   path: z.string().min(1).describe("Destination path in OneDrive (e.g. '/Documents/report.pdf')."),
   content: z.string().min(1).describe("Base64-encoded file content."),
+  if_match: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      "Optional eTag (as returned by get_file_metadata / upload_file, e.g. '\"{GUID},12\"'). When set, the upload only overwrites the file if its current eTag still matches (HTTP If-Match); otherwise nothing is written and an error is returned.",
+    ),
 });
 export type UploadFileParamsType = z.infer<typeof UploadFileParams>;
 

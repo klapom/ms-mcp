@@ -22,6 +22,7 @@ function formatBasicInfo(item: Record<string, unknown>): string[] {
   lines.push(`Name: ${name}`);
   lines.push(`Type: ${isFolder ? "Folder" : "File"}`);
   lines.push(`ID: ${id}`);
+  if (item.eTag) lines.push(`eTag: ${String(item.eTag)}`);
   if (!isFolder && size) lines.push(`Size: ${size}`);
   if (item.createdDateTime) lines.push(`Created: ${String(item.createdDateTime)}`);
   if (item.lastModifiedDateTime) lines.push(`Modified: ${String(item.lastModifiedDateTime)}`);

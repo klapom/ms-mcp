@@ -55,10 +55,11 @@ async function executeUpload(
   assertSafeDrivePath(cleanPath);
   const url = `${drivePath}/root:${cleanPath}:/content`;
 
-  const result = (await graphClient
-    .api(url)
-    .header("Content-Type", "application/octet-stream")
-    .put(buffer)) as Record<string, unknown>;
+  let request = graphClient.api(url).header("Content-Type", "application/octet-stream");
+  if (parsed.if_match) {
+    request = request.header("If-Match", parsed.if_match);
+  }
+  const result = (await request.put(buffer)) as Record<string, unknown>;
 
   const endTime = Date.now();
   logger.info(
@@ -74,14 +75,67 @@ async function executeUpload(
   const name = String(result.name ?? "");
   const id = String(result.id ?? "");
   const webUrl = String(result.webUrl ?? "");
+  const eTagLine = typeof result.eTag === "string" && result.eTag ? `\neTag: ${result.eTag}` : "";
 
   return {
     content: [
       {
         type: "text",
-        text: `File uploaded successfully.\n\nName: ${name}\nID: ${id}\nURL: ${webUrl}`,
+        text: `File uploaded successfully.\n\nName: ${name}\nID: ${id}\nURL: ${webUrl}${eTagLine}`,
       },
     ],
+  };
+}
+
+const PRECONDITION_FAILED_MESSAGE =
+  "Datei wurde seit dem Lesen geändert (eTag passt nicht) — nichts geschrieben. Datei neu lesen (get_file_metadata liefert den aktuellen eTag) und erneut versuchen.";
+
+/** True for a Graph 412 Precondition Failed, mapped (McpToolError) or raw (GraphError). */
+function isPreconditionFailed(error: unknown): boolean {
+  if (error instanceof McpToolError) return error.httpStatus === 412;
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    (error as { statusCode?: unknown }).statusCode === 412
+  );
+}
+
+function preconditionFailedResult(
+  ifMatch: string | undefined,
+  error: unknown,
+  startTime: number,
+): ToolResult | null {
+  if (!ifMatch || !isPreconditionFailed(error)) return null;
+  logger.warn(
+    { tool: "upload_file", status: 412, duration_ms: Date.now() - startTime },
+    "upload_file precondition failed (if_match)",
+  );
+  return {
+    content: [{ type: "text" as const, text: PRECONDITION_FAILED_MESSAGE }],
+    isError: true,
+  };
+}
+
+function uploadErrorResult(
+  ifMatch: string | undefined,
+  error: unknown,
+  startTime: number,
+): ToolResult | null {
+  const precondition = preconditionFailedResult(ifMatch, error, startTime);
+  if (precondition) return precondition;
+  if (!(error instanceof McpToolError)) return null;
+  logger.warn(
+    {
+      tool: "upload_file",
+      status: error.httpStatus,
+      code: error.code,
+      duration_ms: Date.now() - startTime,
+    },
+    "upload_file failed",
+  );
+  return {
+    content: [{ type: "text" as const, text: formatErrorForUser(error) }],
+    isError: true,
   };
 }
 
@@ -92,7 +146,7 @@ export function registerDriveUploadTools(
 ): void {
   server.tool(
     "upload_file",
-    "Upload a file to OneDrive. Requires confirm=true to actually upload — without it, returns a preview. Content must be base64-encoded. Max 4 MB (simple upload). Use idempotency_key to prevent duplicate uploads.",
+    "Upload a file to OneDrive. Requires confirm=true to actually upload — without it, returns a preview. Content must be base64-encoded. Max 4 MB (simple upload). Use idempotency_key to prevent duplicate uploads. Optional if_match (eTag from get_file_metadata or a previous upload) overwrites only if the file is unchanged since it was read; on mismatch nothing is written.",
     UploadFileParams.shape,
     async (params) => {
       const startTime = Date.now();
@@ -120,21 +174,8 @@ export function registerDriveUploadTools(
 
         return result;
       } catch (error) {
-        if (error instanceof McpToolError) {
-          logger.warn(
-            {
-              tool: "upload_file",
-              status: error.httpStatus,
-              code: error.code,
-              duration_ms: Date.now() - startTime,
-            },
-            "upload_file failed",
-          );
-          return {
-            content: [{ type: "text" as const, text: formatErrorForUser(error) }],
-            isError: true,
-          };
-        }
+        const handled = uploadErrorResult(params.if_match, error, startTime);
+        if (handled) return handled;
         throw error;
       }
     },
