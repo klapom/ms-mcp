@@ -94,6 +94,7 @@ export const DEFAULT_SELECT: Record<string, string[]> = {
   file: ["id", "name", "size", "lastModifiedDateTime", "webUrl", "file", "folder"],
   fileDetail: [
     "id",
+    "eTag",
     "name",
     "size",
     "lastModifiedDateTime",

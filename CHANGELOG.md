@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added - upload_file if_match (H19c-2-F2)
+- `upload_file`: optional `if_match` (eTag as returned by Graph, e.g. `"{GUID},12"`). When set, the PUT carries `If-Match`; on HTTP 412 the tool returns an error ("Datei wurde seit dem Lesen geändert (eTag passt nicht) — nichts geschrieben") and nothing is written. Without `if_match` the request is unchanged.
+- `get_file_metadata` now prints an `eTag: <value>` line (after `ID:`); `upload_file` success output ends with `eTag: <value>` when Graph returns one.
+
 ### Added - Per-persona OneDrive path lock (H19a-F1b)
 - `config/persona-scopes.json`: two optional fields per persona. `driveAllow` (string[]): every OneDrive access outside these drive-relative path prefixes is refused (an empty list allows nothing). `driveDeny` (string[]): prefixes that are always refused. Absent = behaviour unchanged. Malformed prefixes (`..`, empty, backslash) abort the scope load at boot.
 - Matching: leading/trailing `/` ignored, prefix only on a segment boundary (`99_Forth` covers `99_Forth/x`, not `99_Forth2/x`), Unicode NFC, case-insensitive, trailing dots/spaces ignored. `.`/`..`, backslash, `:`, control characters and percent-encoded variants (`%2e%2e`, double-encoded) are refused before matching; every decode layer must satisfy the policy.
