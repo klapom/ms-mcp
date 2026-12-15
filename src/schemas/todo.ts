@@ -10,30 +10,46 @@ export const TaskBody = z.object({
   content_type: z.enum(["text", "html"]).default("text").describe("Body format: 'text' or 'html'"),
 });
 
+/**
+ * List/task IDs are spliced into the Graph URL; only the characters Graph uses in them are
+ * accepted, so an ID can never re-address the request (`../`, `?`, `%2F`).
+ */
+const todoId = (description: string) =>
+  z
+    .string()
+    .regex(/^[A-Za-z0-9_=-]+$/, "invalid To Do ID")
+    .describe(description);
+
 export const ListTodoListsParams = ListParams;
 
 export type ListTodoListsParamsType = z.infer<typeof ListTodoListsParams>;
 
 export const GetTodoListParams = BaseParams.extend({
-  list_id: z.string().min(1).describe("ID of the To Do list"),
+  list_id: todoId("ID of the To Do list"),
 });
 
 export type GetTodoListParamsType = z.infer<typeof GetTodoListParams>;
 
 export const ListTasksParams = ListParams.extend({
-  list_id: z.string().min(1).describe("ID of the To Do list"),
+  list_id: todoId("ID of the To Do list"),
   filter: z
     .string()
     .optional()
     .describe("OData $filter expression, e.g. \"status eq 'notStarted'\""),
   orderby: z.string().optional().describe("OData $orderby expression"),
+  format: z
+    .enum(["text", "json"])
+    .default("text")
+    .describe(
+      "'json' returns every task of the list with all fields, read fresh (no cache, all pages; top/skip are ignored). 'complete' is false if the list is longer than 1000 tasks.",
+    ),
 });
 
 export type ListTasksParamsType = z.infer<typeof ListTasksParams>;
 
 export const GetTaskParams = BaseParams.extend({
-  list_id: z.string().min(1).describe("ID of the To Do list"),
-  task_id: z.string().min(1).describe("ID of the task"),
+  list_id: todoId("ID of the To Do list"),
+  task_id: todoId("ID of the task"),
 });
 
 export type GetTaskParamsType = z.infer<typeof GetTaskParams>;
@@ -49,7 +65,7 @@ const taskStatusEnum = z.enum([
 const taskImportanceEnum = z.enum(["low", "normal", "high"]);
 
 export const CreateTaskParams = WriteParams.extend({
-  list_id: z.string().min(1).describe("ID of the To Do list"),
+  list_id: todoId("ID of the To Do list"),
   title: z.string().min(1).describe("Task title"),
   body: TaskBody.optional().describe("Task body content"),
   due_date_time: DateTimeTimeZone.optional().describe("Due date/time with timezone"),
@@ -64,8 +80,8 @@ export const CreateTaskParams = WriteParams.extend({
 export type CreateTaskParamsType = z.infer<typeof CreateTaskParams>;
 
 export const UpdateTaskParams = WriteParams.extend({
-  list_id: z.string().min(1).describe("ID of the To Do list"),
-  task_id: z.string().min(1).describe("ID of the task to update"),
+  list_id: todoId("ID of the To Do list"),
+  task_id: todoId("ID of the task to update"),
   title: z.string().min(1).optional().describe("New title"),
   body: TaskBody.optional().describe("New body content"),
   due_date_time: DateTimeTimeZone.optional().describe("New due date/time"),
@@ -80,8 +96,8 @@ export const UpdateTaskParams = WriteParams.extend({
 export type UpdateTaskParamsType = z.infer<typeof UpdateTaskParams>;
 
 export const DeleteTaskParams = WriteParams.extend({
-  list_id: z.string().min(1).describe("ID of the To Do list"),
-  task_id: z.string().min(1).describe("ID of the task to delete"),
+  list_id: todoId("ID of the To Do list"),
+  task_id: todoId("ID of the task to delete"),
 });
 
 export type DeleteTaskParamsType = z.infer<typeof DeleteTaskParams>;

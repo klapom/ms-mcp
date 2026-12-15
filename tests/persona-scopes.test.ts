@@ -146,6 +146,8 @@ describe("persona-scopes loader + getPersonaScope", () => {
       sites: [],
       driveAllow: HAUS,
       driveOwner: KLAUS,
+      // H19e: nur die Liste „Häuser“ in Klaus' Microsoft To Do.
+      todo: { owner: KLAUS, lists: [expect.stringMatching(/^AAMk[A-Za-z0-9_=-]+$/)] },
     });
     // Jede Persona mit Drive-Zugriff ist entweder auf die Hausordner beschränkt oder davon ausgesperrt.
     for (const [key, scope] of Object.entries(map)) {

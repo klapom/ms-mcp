@@ -100,3 +100,12 @@ path; that logger is unchanged.)
 `tests/drive-path-policy.test.ts` (normalization, prefix matching, scope loading) and
 `tests/drive-path-guard.test.ts` (tools -> Graph client -> guard -> MSW with an in-memory
 OneDrive; every guard has a counter-probe).
+
+# Microsoft To Do per persona (H19e)
+
+`"todo": { "owner": "<UPN>", "lists": ["<list id>"] }` in `config/persona-scopes.json` is the ONLY way a
+persona reaches Microsoft To Do: exactly these lists of exactly this user. Without it every To Do tool is
+refused with 403, whatever mailbox the persona is pinned to. `list_todo_lists` shows only the listed
+lists. The operator and calls without identity are unrestricted as before. List IDs are exact strings
+(Graph knows more than one spelling of an ID; use the one `list_todo_lists` returns). Unknown keys in the
+scope file now abort the start, so a typo cannot silently drop a restriction. A change needs a restart.

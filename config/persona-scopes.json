@@ -16,5 +16,5 @@
   "skill-smith": { "mailboxes": [], "sendAs": false, "drive": "none", "sites": [] },
   "ulli": { "mailboxes": [], "sendAs": false, "drive": "none", "sites": [] },
   "valerie": { "mailboxes": [], "sendAs": false, "drive": "none", "sites": [] },
-  "immoexpert": { "mailboxes": ["immo@pommerconsulting.de"], "sendAs": false, "drive": "write", "sites": [], "driveAllow": ["99_Forth", "99_Herrieden", "99_Wolfratshausen", "99_Immobilien_alle"], "driveOwner": "klaus.pommer@pommerconsulting.de" }
+  "immoexpert": { "mailboxes": ["immo@pommerconsulting.de"], "sendAs": false, "drive": "write", "sites": [], "driveAllow": ["99_Forth", "99_Herrieden", "99_Wolfratshausen", "99_Immobilien_alle"], "driveOwner": "klaus.pommer@pommerconsulting.de", "todo": { "owner": "klaus.pommer@pommerconsulting.de", "lists": ["AAMkAGQzZDIxNjRhLWQyMjUtNDc4Mi05MzE0LTA2MTMxYTgyM2Q5MgAuAAAAAACf5jThbwwzQJ6Iz_amh7YqAQDsH39lQVqGR5rsKFkQKq78AAZhIdv8AAA="] } }
 }

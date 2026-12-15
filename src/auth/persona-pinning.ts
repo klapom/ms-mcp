@@ -111,6 +111,43 @@ export function pinDriveUserId(
 }
 
 /**
+ * H19e: resolves whose Microsoft To Do a request addresses and which lists it may
+ * reach. The single choke point of all To Do tools.
+ *
+ * - No identity / operator → `userId` unchanged, every list (`lists: null`).
+ * - Persona without `todo` scope (or unknown) → 403, whatever mailbox it is pinned to.
+ * - Persona with `todo` scope → the owner; any other `userId` → 403 (also the persona's
+ *   own mailbox: its lists are not part of the scope); `listId` must be listed, else 403.
+ */
+export function pinTodo(
+  userId: string | undefined,
+  listId: string | undefined,
+  identity: CallerIdentity | undefined,
+): { userId: string | undefined; lists: string[] | null } {
+  if (identity === undefined) return { userId, lists: null };
+  if (identity.personaKey === OPERATOR_PERSONA_KEY) return { userId, lists: null };
+
+  const todo = getPersonaScope(identity.personaKey)?.todo;
+  if (todo === undefined) {
+    throw new AuthError(
+      `persona '${identity.personaKey}' is not authorized for Microsoft To Do.`,
+      403,
+    );
+  }
+  const requested = normalizeMailboxRef(userId);
+  if (requested !== undefined && requested.toLowerCase() !== todo.owner.toLowerCase()) {
+    throw new AuthError(
+      `persona '${identity.personaKey}' may not access the To Do lists of '${requested}'.`,
+      403,
+    );
+  }
+  if (listId !== undefined && !todo.lists.includes(listId)) {
+    throw new AuthError(`persona '${identity.personaKey}' may not access this To Do list.`, 403);
+  }
+  return { userId: todo.owner, lists: todo.lists };
+}
+
+/**
  * Enforces the SharePoint-site escape hatch: a `site_id`/`drive_id` addresses a
  * drive directly, bypassing any mailbox (`user_id`) identity check. A persona
  * may only address sites explicitly listed in its scope. No-op when no

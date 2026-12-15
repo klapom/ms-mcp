@@ -1,7 +1,7 @@
 import type { Client } from "@microsoft/microsoft-graph-client";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { Config } from "../config.js";
-import { resolveUserPath } from "../schemas/common.js";
+import { resolveTodoPath } from "../schemas/common.js";
 import { GetTaskParams, ListTasksParams } from "../schemas/todo.js";
 import { formatErrorForUser, McpToolError } from "../utils/errors.js";
 import { convertHtmlToText } from "../utils/html-convert.js";
@@ -72,6 +72,51 @@ function formatTaskDetail(t: Record<string, unknown>, maxBodyLength: number): st
   return lines.join("\n");
 }
 
+/** Upper bound for `format: "json"`; a longer list is reported as `complete: false`. */
+const MAX_JSON_TASKS = 1000;
+const JSON_PAGE_SIZE = 100;
+
+/**
+ * Reads every page of a task list by following `@odata.nextLink` — fresh (`no-cache`), because
+ * the list is edited in the To Do app too. Any failing page fails the whole read.
+ */
+async function readAllTasks(
+  client: Client,
+  url: string,
+  filter?: string,
+  orderby?: string,
+): Promise<{ tasks: Record<string, unknown>[]; complete: boolean }> {
+  const headers = { "Cache-Control": "no-cache" };
+  const tasks: Record<string, unknown>[] = [];
+  let page = await fetchPage<Record<string, unknown>>(client, url, {
+    top: JSON_PAGE_SIZE,
+    filter,
+    orderby,
+    headers,
+  });
+  for (;;) {
+    tasks.push(...page.items);
+    if (page.nextLink === undefined) return { tasks, complete: true };
+    if (tasks.length >= MAX_JSON_TASKS) return { tasks, complete: false };
+    page = await fetchPage<Record<string, unknown>>(client, page.nextLink, { headers });
+  }
+}
+
+function taskRecord(t: Record<string, unknown>): Record<string, unknown> {
+  return {
+    id: t.id,
+    title: t.title,
+    status: t.status,
+    importance: t.importance,
+    dueDateTime: t.dueDateTime ?? null,
+    completedDateTime: t.completedDateTime ?? null,
+    body: isRecordObject(t.body) ? (t.body.content ?? "") : "",
+    categories: t.categories ?? [],
+    createdDateTime: t.createdDateTime,
+    lastModifiedDateTime: t.lastModifiedDateTime,
+  };
+}
+
 export function registerTodoTaskTools(
   server: McpServer,
   graphClient: Client,
@@ -84,9 +129,24 @@ export function registerTodoTaskTools(
     async (params) => {
       try {
         const parsed = ListTasksParams.parse(params);
-        const userPath = resolveUserPath(parsed.user_id);
+        const { base } = resolveTodoPath(parsed.user_id, parsed.list_id);
         // Note: To Do list IDs don't need URL encoding (only contain Base64-safe chars + '=')
-        const url = `${userPath}/todo/lists/${parsed.list_id}/tasks`;
+        const url = `${base}/lists/${parsed.list_id}/tasks`;
+
+        if (parsed.format === "json") {
+          const { tasks, complete } = await readAllTasks(
+            graphClient,
+            url,
+            parsed.filter,
+            parsed.orderby,
+          );
+          logger.info(
+            { tool: "list_tasks", count: tasks.length, complete },
+            "list_tasks completed",
+          );
+          const text = JSON.stringify({ complete, tasks: tasks.map(taskRecord) });
+          return { content: [{ type: "text" as const, text }] };
+        }
 
         // Note: /tasks endpoint does NOT support $select with 'title' field
         const page = await fetchPage<Record<string, unknown>>(graphClient, url, {
@@ -127,8 +187,8 @@ export function registerTodoTaskTools(
     async (params) => {
       try {
         const parsed = GetTaskParams.parse(params);
-        const userPath = resolveUserPath(parsed.user_id);
-        const url = `${userPath}/todo/lists/${parsed.list_id}/tasks/${parsed.task_id}`;
+        const { base } = resolveTodoPath(parsed.user_id, parsed.list_id);
+        const url = `${base}/lists/${parsed.list_id}/tasks/${parsed.task_id}`;
 
         // Note: /tasks endpoint does NOT support $select with 'title' field
         const task = (await graphClient.api(url).get()) as Record<string, unknown>;

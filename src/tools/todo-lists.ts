@@ -1,7 +1,7 @@
 import type { Client } from "@microsoft/microsoft-graph-client";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { Config } from "../config.js";
-import { resolveUserPath } from "../schemas/common.js";
+import { resolveTodoPath } from "../schemas/common.js";
 import { GetTodoListParams, ListTodoListsParams } from "../schemas/todo.js";
 import { formatErrorForUser, McpToolError } from "../utils/errors.js";
 import { createLogger } from "../utils/logger.js";
@@ -45,8 +45,8 @@ export function registerTodoListTools(
     async (params) => {
       try {
         const parsed = ListTodoListsParams.parse(params);
-        const userPath = resolveUserPath(parsed.user_id);
-        const url = `${userPath}/todo/lists`;
+        const { base, lists } = resolveTodoPath(parsed.user_id);
+        const url = `${base}/lists`;
 
         // Note: /me/todo/lists does NOT support $select query parameter
         const page = await fetchPage<Record<string, unknown>>(graphClient, url, {
@@ -54,7 +54,11 @@ export function registerTodoListTools(
           skip: parsed.skip,
         });
 
-        const { items, paginationHint } = shapeListResponse(page.items, page.totalCount, {
+        // H19e: a persona only ever sees the lists of its scope (no count of the others either).
+        const visible =
+          lists === null ? page.items : page.items.filter((l) => lists.includes(String(l.id)));
+        const total = lists === null ? page.totalCount : visible.length;
+        const { items, paginationHint } = shapeListResponse(visible, total, {
           maxItems: parsed.top ?? config.limits.maxItems,
           maxBodyLength: config.limits.maxBodyLength,
         });
@@ -85,8 +89,8 @@ export function registerTodoListTools(
     async (params) => {
       try {
         const parsed = GetTodoListParams.parse(params);
-        const userPath = resolveUserPath(parsed.user_id);
-        const url = `${userPath}/todo/lists/${parsed.list_id}`;
+        const { base } = resolveTodoPath(parsed.user_id, parsed.list_id);
+        const url = `${base}/lists/${parsed.list_id}`;
 
         // Note: /me/todo/lists/{id} endpoint does support $select, but we omit it for consistency
         const list = (await graphClient.api(url).get()) as Record<string, unknown>;
