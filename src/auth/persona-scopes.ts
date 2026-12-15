@@ -39,9 +39,22 @@ export interface PersonaScope {
    * granted that user's mailbox (`mailboxes` keeps pinning mail access only).
    */
   driveOwner?: string;
+  /**
+   * H19e. Microsoft To Do access: exactly these lists of exactly this user.
+   * Unset = NO To Do access at all (fail-closed) — lists can be shared or private,
+   * and every persona pinned to the same mailbox would otherwise reach all of them.
+   */
+  todo?: TodoScope;
 }
 
-const PersonaScopeSchema = z.object({
+export interface TodoScope {
+  /** UPN whose lists are addressed (`/users/<owner>/todo`). */
+  owner: string;
+  /** Graph IDs of the reachable lists. */
+  lists: string[];
+}
+
+const PersonaScopeSchema = z.strictObject({
   mailboxes: z.array(z.string()),
   sendAs: z.boolean(),
   drive: z.enum(["none", "read", "write"]),
@@ -49,6 +62,12 @@ const PersonaScopeSchema = z.object({
   driveAllow: z.array(z.string()).optional(),
   driveDeny: z.array(z.string()).optional(),
   driveOwner: z.string().min(1).optional(),
+  todo: z
+    .strictObject({
+      owner: z.string().min(1),
+      lists: z.array(z.string().regex(/^[A-Za-z0-9_=-]+$/)).min(1),
+    })
+    .optional(),
 });
 
 const PersonaScopesFileSchema = z.record(z.string(), PersonaScopeSchema);

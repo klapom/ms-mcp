@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { pinUserId } from "../auth/persona-pinning.js";
+import { pinTodo, pinUserId } from "../auth/persona-pinning.js";
 import { getCallerIdentity } from "../auth/request-identity.js";
 
 /**
@@ -69,4 +69,16 @@ export type ListParamsType = z.infer<typeof ListParams>;
 export function resolveUserPath(userId?: string): string {
   const effective = pinUserId(userId, getCallerIdentity());
   return effective ? `/users/${effective}` : "/me";
+}
+
+/**
+ * Base path for Microsoft To Do plus the lists the caller may reach (`null` = all).
+ * To Do tools must use this instead of {@link resolveUserPath} (H19e).
+ */
+export function resolveTodoPath(
+  userId?: string,
+  listId?: string,
+): { base: string; lists: string[] | null } {
+  const { userId: effective, lists } = pinTodo(userId, listId, getCallerIdentity());
+  return { base: effective ? `/users/${effective}/todo` : "/me/todo", lists };
 }

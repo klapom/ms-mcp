@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added - Microsoft To Do per persona (H19e)
+- `config/persona-scopes.json`: `todo: { owner, lists }` — a persona reaches exactly these lists of exactly this user. **Without it every To Do tool is refused (403)**, also for personas pinned to the same mailbox (before: all lists of the pinned mailbox). Operator and calls without identity unchanged. Unknown keys in the scope file abort the start.
+- `list_tasks`: `format: "json"` returns all tasks with all fields, every page, read fresh; `complete: false` above 1000 tasks. Text output unchanged.
+- To Do list and task IDs accept only `[A-Za-z0-9_=-]`: they are spliced into the Graph URL, `../` could re-address the request.
+
 ### Added - upload_file if_match (H19c-2-F2)
 - `upload_file`: optional `if_match` (eTag as returned by Graph, e.g. `"{GUID},12"`). When set, the PUT carries `If-Match`; on HTTP 412 the tool returns an error ("Datei wurde seit dem Lesen geändert (eTag passt nicht) — nichts geschrieben") and nothing is written. Without `if_match` the request is unchanged.
 - `get_file_metadata` now prints an `eTag: <value>` line (after `ID:`); `upload_file` success output ends with `eTag: <value>` when Graph returns one.

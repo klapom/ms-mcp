@@ -1,7 +1,7 @@
 import type { Client } from "@microsoft/microsoft-graph-client";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { Config } from "../config.js";
-import { resolveUserPath } from "../schemas/common.js";
+import { resolveTodoPath } from "../schemas/common.js";
 import type {
   CreateTaskParamsType,
   DeleteTaskParamsType,
@@ -73,8 +73,8 @@ async function executeCreate(
   parsed: CreateTaskParamsType,
   startTime: number,
 ): Promise<ToolResult> {
-  const userPath = resolveUserPath(parsed.user_id);
-  const url = `${userPath}/todo/lists/${parsed.list_id}/tasks`;
+  const todoPath = resolveTodoPath(parsed.user_id, parsed.list_id).base;
+  const url = `${todoPath}/lists/${parsed.list_id}/tasks`;
   const requestBody = buildTaskBody(parsed);
 
   const result = (await graphClient.api(url).post(requestBody)) as Record<string, unknown>;
@@ -97,9 +97,9 @@ async function executeCreate(
 async function buildUpdatePreview(
   graphClient: Client,
   parsed: UpdateTaskParamsType,
-  userPath: string,
+  todoPath: string,
 ): Promise<ToolResult> {
-  const url = `${userPath}/todo/lists/${parsed.list_id}/tasks/${parsed.task_id}`;
+  const url = `${todoPath}/lists/${parsed.list_id}/tasks/${parsed.task_id}`;
   const current = (await graphClient
     .api(url)
     .select(buildSelectParam(DEFAULT_SELECT.task))
@@ -121,10 +121,10 @@ async function buildUpdatePreview(
 async function executeUpdate(
   graphClient: Client,
   parsed: UpdateTaskParamsType,
-  userPath: string,
+  todoPath: string,
   startTime: number,
 ): Promise<ToolResult> {
-  const url = `${userPath}/todo/lists/${parsed.list_id}/tasks/${parsed.task_id}`;
+  const url = `${todoPath}/lists/${parsed.list_id}/tasks/${parsed.task_id}`;
   const patchBody = buildTaskBody(parsed);
 
   const result = (await graphClient.api(url).patch(patchBody)) as Record<string, unknown>;
@@ -152,9 +152,9 @@ async function executeUpdate(
 async function buildDeletePreview(
   graphClient: Client,
   parsed: DeleteTaskParamsType,
-  userPath: string,
+  todoPath: string,
 ): Promise<ToolResult> {
-  const url = `${userPath}/todo/lists/${parsed.list_id}/tasks/${parsed.task_id}`;
+  const url = `${todoPath}/lists/${parsed.list_id}/tasks/${parsed.task_id}`;
   const current = (await graphClient
     .api(url)
     .select(buildSelectParam(DEFAULT_SELECT.task))
@@ -176,10 +176,10 @@ async function buildDeletePreview(
 async function executeDelete(
   graphClient: Client,
   parsed: DeleteTaskParamsType,
-  userPath: string,
+  todoPath: string,
   startTime: number,
 ): Promise<ToolResult> {
-  const url = `${userPath}/todo/lists/${parsed.list_id}/tasks/${parsed.task_id}`;
+  const url = `${todoPath}/lists/${parsed.list_id}/tasks/${parsed.task_id}`;
   await graphClient.api(url).delete();
 
   logger.info(
@@ -200,7 +200,7 @@ async function executeDelete(
 async function handleUpdateConfirmed(
   graphClient: Client,
   parsed: UpdateTaskParamsType,
-  userPath: string,
+  todoPath: string,
   startTime: number,
 ): Promise<ToolResult> {
   if (parsed.idempotency_key) {
@@ -208,7 +208,7 @@ async function handleUpdateConfirmed(
     if (cached !== undefined) return cached as ToolResult;
   }
 
-  const result = await executeUpdate(graphClient, parsed, userPath, startTime);
+  const result = await executeUpdate(graphClient, parsed, todoPath, startTime);
 
   if (parsed.idempotency_key) {
     idempotencyCache.set("update_task", parsed.idempotency_key, result, parsed.user_id);
@@ -220,7 +220,7 @@ async function handleUpdateConfirmed(
 async function handleDeleteConfirmed(
   graphClient: Client,
   parsed: DeleteTaskParamsType,
-  userPath: string,
+  todoPath: string,
   startTime: number,
 ): Promise<ToolResult> {
   if (parsed.idempotency_key) {
@@ -228,7 +228,7 @@ async function handleDeleteConfirmed(
     if (cached !== undefined) return cached as ToolResult;
   }
 
-  const result = await executeDelete(graphClient, parsed, userPath, startTime);
+  const result = await executeDelete(graphClient, parsed, todoPath, startTime);
 
   if (parsed.idempotency_key) {
     idempotencyCache.set("delete_task", parsed.idempotency_key, result, parsed.user_id);
@@ -304,13 +304,13 @@ export function registerTodoTaskWriteTools(
           throw new ValidationError("At least one updatable field must be provided.");
         }
 
-        const userPath = resolveUserPath(parsed.user_id);
+        const todoPath = resolveTodoPath(parsed.user_id, parsed.list_id).base;
 
         if (!parsed.confirm) {
-          return await buildUpdatePreview(graphClient, parsed, userPath);
+          return await buildUpdatePreview(graphClient, parsed, todoPath);
         }
 
-        return await handleUpdateConfirmed(graphClient, parsed, userPath, startTime);
+        return await handleUpdateConfirmed(graphClient, parsed, todoPath, startTime);
       } catch (error) {
         if (error instanceof McpToolError) {
           logger.warn(
@@ -340,13 +340,13 @@ export function registerTodoTaskWriteTools(
       const startTime = Date.now();
       try {
         const parsed = DeleteTaskParams.parse(params);
-        const userPath = resolveUserPath(parsed.user_id);
+        const todoPath = resolveTodoPath(parsed.user_id, parsed.list_id).base;
 
         if (!parsed.confirm) {
-          return await buildDeletePreview(graphClient, parsed, userPath);
+          return await buildDeletePreview(graphClient, parsed, todoPath);
         }
 
-        return await handleDeleteConfirmed(graphClient, parsed, userPath, startTime);
+        return await handleDeleteConfirmed(graphClient, parsed, todoPath, startTime);
       } catch (error) {
         if (error instanceof McpToolError) {
           logger.warn(
